@@ -394,6 +394,7 @@ async function openCam(){
   makeRec();lock();fsUI();
   const standalone=matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
   if(!isFs()&&!standalone)show('Toque no botão de tela cheia, ao lado dos ajustes, para esconder a barra do navegador.');
+  if(/Firefox/.test(navigator.userAgent))show('Você está no Firefox, que só grava em WebM e trava em resoluções altas. Para gravar em MP4 sem travar, abra este link no Chrome.');
   if(modelErr)show('O reconhecimento de voz não carregou. Você ainda pode gravar e mover o texto tocando nas palavras ou arrastando a pílula.');
 }
 function closeCam(){
@@ -453,7 +454,7 @@ async function recInfo(){
   if(WC){const [W,H,fps]=frameDims(),v=await pickEnc(W,H,fps);
     if(v){el.textContent='Formato: MP4 '+FNAME[v.fam]+(v.hw?', pelo hardware do celular':', por software (pode travar)')+
       (v.cfg.width!==W?'. Este celular só codifica até '+Math.max(v.cfg.width,v.cfg.height)+'×'+Math.min(v.cfg.width,v.cfg.height)+', então o vídeo sai nesse tamanho.':'');return}}
-  el.textContent='Formato: '+(pickType().includes('mp4')?'MP4':'WebM')+' pelo gravador do navegador. Em 4K pode travar, prefira 1080p.';
+  el.textContent='Formato: '+(pickType().includes('mp4')?'MP4':'WebM')+' pelo gravador do navegador. Em 4K pode travar, prefira 1080p.'+(/Firefox/.test(navigator.userAgent)?' No Firefox não dá para gravar em MP4: abra este link no Chrome.':'');
 }
 function pickType(){
   const c=['video/mp4;codecs=avc1.640033,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=h264,opus','video/x-matroska;codecs=avc1,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
@@ -591,7 +592,7 @@ function review(blob,ext){
 async function diag(){
   const out=$('#diagOut');out.textContent='Testando…';
   const L=[],yn=b=>b?'sim':'não';
-  const m=navigator.userAgent.match(/Chrome\/([\d.]+)/);L.push('Chrome '+(m?m[1]:'?')+(/Android/.test(navigator.userAgent)?' · Android':''));
+  const ua=navigator.userAgent,m=ua.match(/(Firefox|SamsungBrowser|EdgA|OPR|Chrome)\/([\d.]+)/);L.push((m?({EdgA:'Edge',OPR:'Opera',SamsungBrowser:'Samsung Internet'}[m[1]]||m[1])+' '+m[2]:'Navegador desconhecido')+(/Android/.test(ua)?' · Android':''));
   L.push('VideoEncoder '+yn(window.VideoEncoder)+' · AudioEncoder '+yn(window.AudioEncoder)+' · TrackProcessor '+yn(MSTP)+' · AudioWorklet '+yn(audioCtx&&audioCtx.audioWorklet));
   if(stream){const [W,H,fps]=frameDims();L.push('Câmera entrega '+W+'×'+H+' a '+fps+' fps');
     if(window.VideoEncoder){
