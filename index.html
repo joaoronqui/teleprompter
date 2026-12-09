@@ -192,16 +192,18 @@ const SPEC=[
  ['h','Voz'],
  ['gram','check','Ouvir só as palavras do roteiro'],
  ['heard','check','Mostrar o que o app está ouvindo'],
+ ['h','Diagnóstico'],
 ];
 function renderSheet(){
   let h='';
   for(const [k,t,l,a,b,st,u] of SPEC){
-    if(k==='h'){h+='<h3>'+t+'</h3>'+(t==='Vídeo'?'<p id="resInfo"></p><p id="recInfo" style="font-size:13px;color:#9a958c;margin:2px 0 0"></p>':'');continue}
+    if(k==='h'){h+='<h3>'+t+'</h3>'+(t==='Vídeo'?'<p id="resInfo"></p><p id="recInfo" style="font-size:13px;color:#9a958c;margin:2px 0 0"></p>':'')+(t==='Diagnóstico'?'<button id="diagB" type="button" style="min-height:44px;padding:0 16px;border-radius:12px;border:0;background:#2c2c2c;color:#fff;font-weight:700;margin:6px 0">Testar este celular</button><pre id="diagOut" style="white-space:pre-wrap;font-size:12px;color:#cfc9bf;margin:6px 0 0"></pre>':'');continue}
     if(t==='range')h+='<label class="f"><span>'+l+' <b id="v-'+k+'"></b></span><input id="s-'+k+'" type="range" min="'+a+'" max="'+b+'" step="'+st+'"></label>';
     else if(t==='select')h+='<label class="f"><span>'+l+'</span><select id="s-'+k+'">'+a.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('')+'</select></label>';
     else h+='<label class="chk"><input id="s-'+k+'" type="checkbox"> '+l+'</label>';
   }
   $('#shBody').innerHTML=h;
+  $('#diagB').addEventListener('click',diag);
   for(const [k,t,l,a,b,st,u] of SPEC){
     if(k==='h')continue;const el=$('#s-'+k);
     if(t==='check')el.checked=!!S[k];else el.value=S[k];
@@ -324,17 +326,42 @@ function feed(){
 }
 function clearHeard(){finals=[];partial='';lastKey='';heard.textContent=''}
 
-/* câmera, áudio e reconhecimento */
-let stream=null,audioCtx=null,proc=null,src=null,rec=null,listening=true,wake=null;
+/* câmera, áudio e reconhecimento
+   O áudio do microfone passa por um AudioWorklet, que roda fora da tela principal e não perde pedaços
+   quando o celular está ocupado com o vídeo. Ele já entrega o som em 16 kHz para o reconhecimento de voz. */
+let stream=null,audioCtx=null,proc=null,src=null,rec=null,listening=true,wake=null,recRate=16000,audTap=null;
+const TAP=`class Tap extends AudioWorkletProcessor{
+constructor(o){super();this.f=o.processorOptions.f;this.N=2400;this.a=new Float32Array(this.N);this.n=0;this.full=false;this.port.onmessage=e=>{this.full=e.data}}
+process(ins){const c=ins[0]&&ins[0][0];if(!c)return true;for(let i=0;i<c.length;i++){this.a[this.n++]=c[i];if(this.n===this.N)this.flush()}return true}
+flush(){const f=this.f,a=this.a;let r;if(f>1){r=new Float32Array(this.N/f);for(let j=0,i=0;j<r.length;j++,i+=f){let s=0;for(let k=0;k<f;k++)s+=a[i+k];r[j]=s/f}}else r=a.slice();
+const m={r};if(this.full)m.a=a.slice();this.port.postMessage(m);this.n=0}}
+registerProcessor('tap',Tap);`;
 function micUI(){const b=$('#mic');b.className='ic '+(!rec?'wait':listening?'on':'');b.setAttribute('aria-label',listening?'Pausar a escuta':'Retomar a escuta')}
 function makeRec(){
   if(!model||!audioCtx)return;
   if(rec){try{rec.remove()}catch(e){}rec=null}
-  rec=S.gram?new model.KaldiRecognizer(audioCtx.sampleRate,grammar()):new model.KaldiRecognizer(audioCtx.sampleRate);
+  rec=S.gram?new model.KaldiRecognizer(recRate,grammar()):new model.KaldiRecognizer(recRate);
   rec.on('partialresult',m=>{partial=m.result.partial||'';feed()});
   rec.on('result',m=>{if(m.result.text){finals.push(m.result.text);partial='';feed()}});
   micUI();
 }
+async function setupAudio(){
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  const sr=audioCtx.sampleRate,f=sr%16000===0?sr/16000:1;recRate=sr/f;
+  const mute=audioCtx.createGain();mute.gain.value=0;mute.connect(audioCtx.destination);
+  try{
+    const u=URL.createObjectURL(new Blob([TAP],{type:'text/javascript'}));
+    await audioCtx.audioWorklet.addModule(u);
+    proc=new AudioWorkletNode(audioCtx,'tap',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit',processorOptions:{f}});
+    proc.port.onmessage=e=>{const d=e.data;if(rec&&listening){try{rec.acceptWaveformFloat(d.r,recRate)}catch(err){}}if(d.a&&audTap)audTap(d.a)};
+  }catch(err){
+    recRate=sr;
+    proc=audioCtx.createScriptProcessor(2048,1,1);
+    proc.onaudioprocess=e=>{const ch=e.inputBuffer.getChannelData(0);if(rec&&listening){try{rec.acceptWaveformFloat(ch,sr)}catch(x){}}if(audTap)audTap(ch.slice())};
+  }
+  proc.connect(mute);
+}
+function tapFull(on){if(proc&&proc.port)proc.port.postMessage(on)}
 function dims(){const r=+S.res;return{w:Math.round(r*16/9),h:r}}
 async function startStream(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
@@ -352,7 +379,7 @@ async function startStream(){
   const info=$('#resInfo');
   if(info){info.textContent='Gravando em '+W+'×'+H+(st.frameRate?', '+Math.round(st.frameRate)+' fps':'')+
     (H&&H<d.h?'. O Chrome deste celular não liberou a resolução escolhida, então usa a maior disponível.':'')}
-  if(audioCtx){src=audioCtx.createMediaStreamSource(stream);src.connect(proc)}
+  if(audioCtx&&proc){src=audioCtx.createMediaStreamSource(stream);src.connect(proc)}
   recInfo();
 }
 async function openCam(){
@@ -360,11 +387,9 @@ async function openCam(){
   fsOn();
   ed.classList.add('hide');cam.classList.remove('hide');
   renderSheet();build();apply();setPos(0);cur=target;clearHeard();micUI();
-  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-  proc=audioCtx.createScriptProcessor(2048,1,1);
-  proc.onaudioprocess=e=>{if(rec&&listening){try{rec.acceptWaveform(e.inputBuffer)}catch(err){}}};
-  const mute=audioCtx.createGain();mute.gain.value=0;proc.connect(mute);mute.connect(audioCtx.destination);
+  const ac=setupAudio();
   await startStream();
+  await ac;if(stream&&!src){src=audioCtx.createMediaStreamSource(stream);src.connect(proc)}
   try{await audioCtx.resume()}catch(e){}
   makeRec();lock();fsUI();
   const standalone=matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
@@ -385,20 +410,34 @@ async function lock(){try{if('wakeLock' in navigator&&!wake)wake=await navigator
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&stream){wake=null;lock();if(audioCtx)audioCtx.resume().catch(()=>{})}});
 
 /* gravação
-   Caminho principal: WebCodecs. Os quadros da câmera vão para o codificador H.264 do próprio celular (hardware)
-   e saem num MP4 de verdade, gravado direto no armazenamento. Se o navegador não tiver isso, usa o MediaRecorder. */
+   Caminho principal: WebCodecs. Os quadros da câmera vão para o codificador de vídeo do celular (de preferência o
+   de hardware: H.264, HEVC, VP9 ou AV1, o que o aparelho tiver) e saem num MP4 gravado direto no armazenamento.
+   Se nada disso existir, usa o gravador do navegador. */
 let mr=null,wcs=null,chunks=[],t0=0,tick=null,url=null,file=null,counting=false,disk=null,wq=Promise.resolve(),recording=false,lastStats='';
-const WC=!!(window.VideoEncoder&&window.AudioEncoder&&window.MediaStreamTrackProcessor&&window.Mp4Muxer);
+const WC=!!(window.VideoEncoder&&window.AudioEncoder&&window.VideoFrame&&window.AudioData&&window.Mp4Muxer);
+const MSTP=!!window.MediaStreamTrackProcessor;
 const even=n=>Math.max(2,Math.round(n/2)*2);
-function vbr(){const h=+S.res,hi=S.qual==='high',f=+S.fps>30?1.5:1;
-  return Math.round((h>=2160?(hi?45e6:30e6):h>=1440?(hi?24e6:16e6):h>=1080?(hi?14e6:9e6):(hi?7e6:4.5e6))*f)}
-async function videoCfg(w,h,fps){
-  const list=['avc1.640034','avc1.640033','avc1.4d0034','avc1.4d0033','avc1.42e034','avc1.42e033','avc1.640028','avc1.42e028'];
-  for(const hw of ['prefer-hardware','no-preference'])for(const codec of list){
-    const cfg={codec,width:w,height:h,bitrate:vbr(),framerate:fps,hardwareAcceleration:hw,avc:{format:'avc'}};
-    try{const r=await VideoEncoder.isConfigSupported(cfg);if(r.supported)return{cfg,hw:hw==='prefer-hardware'}}catch(e){}
-  }
-  return null;
+const FAM=[['avc',['avc1.640034','avc1.640033','avc1.4d0034','avc1.4d0033','avc1.42e034','avc1.42e033','avc1.640028','avc1.42e028','avc1.42e01f']],
+ ['hevc',['hvc1.1.6.L153.B0','hvc1.1.6.L150.B0','hvc1.1.6.L123.B0','hev1.1.6.L153.B0']],
+ ['vp9',['vp09.00.51.08','vp09.00.50.08','vp09.00.41.08','vp09.00.40.08']],
+ ['av1',['av01.0.13M.08','av01.0.12M.08','av01.0.08M.08']]];
+const FNAME={avc:'H.264',hevc:'HEVC (H.265)',vp9:'VP9',av1:'AV1'};
+function vbr(w,h){const px=(w&&h)?w*h:Math.round(+S.res*16/9)*+S.res,hi=S.qual==='high',f=+S.fps>30?1.5:1;
+  return Math.round(px*(hi?5.4:3.6)*f)}
+const encCache={};
+async function pickEnc(W,H,fps){
+  const key=[W,H,fps,S.qual].join('x');if(key in encCache)return encCache[key];
+  const sizes=[[W,H]],short=Math.min(W,H);
+  for(const t of [1440,1080,720])if(t<short){const k=t/short;sizes.push([even(W*k),even(H*k)])}
+  const tryOne=async(w,h,fam,codec,hw)=>{
+    const cfg={codec,width:w,height:h,bitrate:vbr(w,h),framerate:fps,hardwareAcceleration:hw};
+    if(fam==='avc')cfg.avc={format:'avc'};if(fam==='hevc')cfg.hevc={format:'hevc'};
+    try{const r=await VideoEncoder.isConfigSupported(cfg);if(r.supported)return{cfg,fam,hw:hw==='prefer-hardware'}}catch(e){}
+    return null};
+  let out=null;
+  outer:for(const [w,h] of sizes)for(const [fam,list] of FAM)for(const c of list){const r=await tryOne(w,h,fam,c,'prefer-hardware');if(r){out=r;break outer}}
+  if(!out)outer2:for(const [w,h] of sizes.filter(z=>Math.min(...z)<=1080).concat([[W,H]]))for(const [fam,list] of FAM)for(const c of list){const r=await tryOne(w,h,fam,c,'no-preference');if(r){out=r;break outer2}}
+  encCache[key]=out;return out;
 }
 async function audioCfg(sr,ch){
   for(const [codec,kind] of [['mp4a.40.2','aac'],['opus','opus']]){
@@ -407,11 +446,13 @@ async function audioCfg(sr,ch){
   }
   return null;
 }
+function frameDims(){const st=stream.getVideoTracks()[0].getSettings();return[even(vid.videoWidth||st.width||1920),even(vid.videoHeight||st.height||1080),Math.round(st.frameRate||+S.fps)]}
 async function recInfo(){
   const el=$('#recInfo');if(!el||!stream)return;
-  const st=stream.getVideoTracks()[0].getSettings();
-  if(WC){const v=await videoCfg(even(st.width||1920),even(st.height||1080),Math.round(st.frameRate||30));
-    if(v){el.textContent='Formato: MP4 H.264'+(v.hw?', codificado pelo hardware do celular':', codificado por software (pode travar em resoluções altas)');return}}
+  if(!vid.videoWidth)await new Promise(r=>{vid.addEventListener('loadedmetadata',r,{once:true});setTimeout(r,1500)});
+  if(WC){const [W,H,fps]=frameDims(),v=await pickEnc(W,H,fps);
+    if(v){el.textContent='Formato: MP4 '+FNAME[v.fam]+(v.hw?', pelo hardware do celular':', por software (pode travar)')+
+      (v.cfg.width!==W?'. Este celular só codifica até '+Math.max(v.cfg.width,v.cfg.height)+'×'+Math.min(v.cfg.width,v.cfg.height)+', então o vídeo sai nesse tamanho.':'');return}}
   el.textContent='Formato: '+(pickType().includes('mp4')?'MP4':'WebM')+' pelo gravador do navegador. Em 4K pode travar, prefira 1080p.';
 }
 function pickType(){
@@ -428,54 +469,69 @@ async function openDisk(){
   }catch(e){return null}
 }
 async function startWC(){
-  const vt=stream.getVideoTracks()[0].clone(),atr=stream.getAudioTracks()[0],at=atr?atr.clone():null;
-  const vr=new MediaStreamTrackProcessor({track:vt}).readable.getReader();
-  const ar=at?new MediaStreamTrackProcessor({track:at}).readable.getReader():null;
-  const [v0,a0]=await Promise.all([vr.read().then(r=>r.value),ar?ar.read().then(r=>r.value):null]);
-  const fps=Math.round(vt.getSettings().frameRate||+S.fps);
-  const W=even(v0.displayWidth),H=even(v0.displayHeight);
-  const v=await videoCfg(W,H,fps),a=a0?await audioCfg(a0.sampleRate,a0.numberOfChannels):null;
-  if(!v){v0.close();if(a0)a0.close();vr.cancel();if(ar)ar.cancel();vt.stop();if(at)at.stop();return false}
+  const [W,H,fps]=frameDims();
+  const v=await pickEnc(W,H,fps);if(!v)return false;
+  const EW=v.cfg.width,EH=v.cfg.height,scale=EW!==W||EH!==H;
+  let cv=null,cx=null;if(scale){cv=new OffscreenCanvas(EW,EH);cx=cv.getContext('2d')}
+  // fontes de áudio e vídeo: MediaStreamTrackProcessor quando existe, senão o elemento de vídeo e o AudioWorklet
+  const atr=stream.getAudioTracks()[0];
+  let ar=null,a0=null,at=null,sr=audioCtx?audioCtx.sampleRate:48000,ch=1;
+  if(MSTP&&atr){at=atr.clone();ar=new MediaStreamTrackProcessor({track:at}).readable.getReader();a0=(await ar.read()).value;sr=a0.sampleRate;ch=a0.numberOfChannels}
+  const a=atr?await audioCfg(sr,ch):null;
   const target=disk?new Mp4Muxer.FileSystemWritableFileStreamTarget(disk.w):new Mp4Muxer.ArrayBufferTarget();
-  const mux=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:W,height:H,frameRate:fps},
-    audio:a?{codec:a.kind,numberOfChannels:a0.numberOfChannels,sampleRate:a0.sampleRate}:undefined,
-    fastStart:false,firstTimestampBehavior:'cross-track-offset'});
+  const mux=new Mp4Muxer.Muxer({target,video:{codec:v.fam,width:EW,height:EH,frameRate:fps},
+    audio:a?{codec:a.kind,numberOfChannels:ch,sampleRate:sr}:undefined,fastStart:false,firstTimestampBehavior:'cross-track-offset'});
   const start=performance.now()*1000;let vOff=null,aOff=null;
-  const s={W,H,hw:v.hw,enc:0,drop:0,start,mux,target,vr,ar,vt,at,stopping:false,err:null};
-  const fd=Math.round(1e6/fps);
-  const raw=c=>{const u=new Uint8Array(c.byteLength);c.copyTo(u);return u};
-  const venc=new VideoEncoder({output:(c,m)=>{const t=Math.max(0,c.timestamp+vOff-start);mux.addVideoChunkRaw(raw(c),c.type,t,c.duration||fd,m)},error:e=>{s.err=e}});
+  const s={W:EW,H:EH,fam:v.fam,hw:v.hw,enc:0,drop:0,start,mux,target,stopping:false,stops:[]};
+  const fd=Math.round(1e6/fps),raw=c=>{const u=new Uint8Array(c.byteLength);c.copyTo(u);return u};
+  const venc=new VideoEncoder({output:(c,m)=>{mux.addVideoChunkRaw(raw(c),c.type,Math.max(0,c.timestamp+vOff-start),c.duration||fd,m)},error:e=>{s.err=e}});
   venc.configure(v.cfg);s.venc=venc;
   let aenc=null;
-  if(a){aenc=new AudioEncoder({output:(c,m)=>{const t=Math.max(0,c.timestamp+aOff-start);mux.addAudioChunkRaw(raw(c),c.type,t,c.duration||20000,m)},error:e=>{s.err=e}});aenc.configure(a.cfg);s.aenc=aenc}
+  if(a){aenc=new AudioEncoder({output:(c,m)=>{mux.addAudioChunkRaw(raw(c),c.type,Math.max(0,c.timestamp+aOff-start),c.duration||20000,m)},error:e=>{s.err=e}});aenc.configure(a.cfg);s.aenc=aenc}
   const gop=fps*2;
   const onV=f=>{
     if(vOff===null)vOff=performance.now()*1000-f.timestamp;
     if(s.stopping||venc.state!=='configured'){f.close();return}
     if(venc.encodeQueueSize>3){s.drop++;f.close();return}
-    venc.encode(f,{keyFrame:s.enc%gop===0});s.enc++;f.close();
+    let g=f;
+    if(scale){cx.drawImage(f,0,0,EW,EH);g=new VideoFrame(cv,{timestamp:f.timestamp});f.close()}
+    venc.encode(g,{keyFrame:s.enc%gop===0});s.enc++;g.close();
   };
   const onA=d=>{
     if(aOff===null)aOff=performance.now()*1000-d.timestamp;
     if(s.stopping||!aenc||aenc.state!=='configured'){d.close();return}
     aenc.encode(d);d.close();
   };
-  onV(v0);if(a0)onA(a0);
   const pump=async(r,fn)=>{try{for(;;){const {value,done}=await r.read();if(done)break;fn(value)}}catch(e){}};
-  s.loops=Promise.all([pump(vr,onV),ar?pump(ar,onA):null]);
+  const loops=[];
+  if(MSTP){
+    const vt=stream.getVideoTracks()[0].clone(),vr=new MediaStreamTrackProcessor({track:vt}).readable.getReader();
+    loops.push(pump(vr,onV));s.stops.push(()=>{try{vr.cancel()}catch(e){}},()=>vt.stop());
+  }else{
+    let on=true;const cb=now=>{if(!on)return;try{onV(new VideoFrame(vid,{timestamp:Math.round(now*1000)}))}catch(e){}vid.requestVideoFrameCallback(cb)};
+    vid.requestVideoFrameCallback(cb);s.stops.push(()=>{on=false});
+  }
+  if(ar){onA(a0);loops.push(pump(ar,onA));s.stops.push(()=>{try{ar.cancel()}catch(e){}},()=>at.stop())}
+  else if(a){
+    let n=0,base=null;
+    audTap=buf=>{if(base===null)base=performance.now()*1000-buf.length/sr*1e6;
+      try{onA(new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:buf.length,numberOfChannels:1,timestamp:Math.round(base+n/sr*1e6),data:buf}))}catch(e){}
+      n+=buf.length};
+    tapFull(true);s.stops.push(()=>{tapFull(false);audTap=null});
+  }
+  s.loops=Promise.all(loops);
   wcs=s;return true;
 }
 async function stopWC(){
   const s=wcs;wcs=null;if(!s)return null;
   s.stopping=true;
-  try{s.vr.cancel()}catch(e){}try{if(s.ar)s.ar.cancel()}catch(e){}
+  for(const f of s.stops)f();
   await s.loops;
   try{await s.venc.flush()}catch(e){}try{if(s.aenc)await s.aenc.flush()}catch(e){}
   try{s.venc.close()}catch(e){}try{if(s.aenc)s.aenc.close()}catch(e){}
-  s.vt.stop();if(s.at)s.at.stop();
   s.mux.finalize();
   const secs=(performance.now()*1000-s.start)/1e6;
-  lastStats=s.W+'×'+s.H+' · '+(s.enc/secs).toFixed(1)+' fps reais'+(s.drop?' · '+s.drop+' quadros pulados':'')+(s.hw?'':' · codificação por software');
+  lastStats=s.W+'×'+s.H+' · '+FNAME[s.fam]+' · '+(s.enc/secs).toFixed(1)+' fps reais'+(s.drop?' · '+s.drop+' quadros pulados':'')+(s.hw?'':' · por software');
   if(disk){await disk.w.close();return disk.fh.getFile()}
   return new Blob([s.target.buffer],{type:'video/mp4'});
 }
@@ -530,6 +586,29 @@ function review(blob,ext){
   $('#play').src=url;$('#dl').href=url;$('#dl').download=name;
   $('#share').classList.toggle('hide',!(navigator.canShare&&navigator.canShare({files:[file]})));
   $('#rev').classList.remove('hide');
+}
+/* diagnóstico: mostra o que o Chrome deste celular oferece, para descobrir por que não grava em MP4 */
+async function diag(){
+  const out=$('#diagOut');out.textContent='Testando…';
+  const L=[],yn=b=>b?'sim':'não';
+  const m=navigator.userAgent.match(/Chrome\/([\d.]+)/);L.push('Chrome '+(m?m[1]:'?')+(/Android/.test(navigator.userAgent)?' · Android':''));
+  L.push('VideoEncoder '+yn(window.VideoEncoder)+' · AudioEncoder '+yn(window.AudioEncoder)+' · TrackProcessor '+yn(MSTP)+' · AudioWorklet '+yn(audioCtx&&audioCtx.audioWorklet));
+  if(stream){const [W,H,fps]=frameDims();L.push('Câmera entrega '+W+'×'+H+' a '+fps+' fps');
+    if(window.VideoEncoder){
+      for(const [w,h] of [[W,H],[H,W],[1080,1920],[1920,1080]]){
+        const ok=[];
+        for(const [fam,list] of FAM){let hw=null,sw=null;
+          for(const c of list){const cfg={codec:c,width:w,height:h,bitrate:8e6,framerate:30};
+            if(!hw)try{if((await VideoEncoder.isConfigSupported({...cfg,hardwareAcceleration:'prefer-hardware'})).supported)hw=c}catch(e){}
+            if(!sw)try{if((await VideoEncoder.isConfigSupported({...cfg,hardwareAcceleration:'prefer-software'})).supported)sw=c}catch(e){}}
+          ok.push(FNAME[fam]+': '+(hw?'hardware':'—')+'/'+(sw?'software':'—'))}
+        L.push(w+'×'+h+' → '+ok.join(', '))}
+      const v=await pickEnc(W,H,fps);L.push('Escolhido: '+(v?v.cfg.codec+' '+v.cfg.width+'×'+v.cfg.height+(v.hw?' hardware':' software'):'nenhum'))}
+    if(window.AudioEncoder){const a=await audioCfg(48000,1);L.push('Áudio: '+(a?a.kind:'nenhum'))}
+  }
+  const mrT=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=h264','video/webm;codecs=vp9','video/webm;codecs=vp8'];
+  L.push('Gravador do navegador: '+mrT.filter(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t)).join(', '));
+  out.textContent=L.join('\n');
 }
 function closeRev(){$('#rev').classList.add('hide');$('#play').pause()}
 
