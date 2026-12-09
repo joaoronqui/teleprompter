@@ -171,7 +171,7 @@ button{cursor:pointer}
 const $=s=>document.querySelector(s);
 const ta=$('#txt'),cam=$('#cam'),ed=$('#ed'),vid=$('#vid'),trk=$('#trk'),pill=$('#pill'),heard=$('#heard'),msg=$('#msg');
 const SAMPLE="Oi! Este é um texto de exemplo. Leia em voz alta olhando para a câmera, e o texto vai subindo conforme você fala.\nSe você parar para respirar, ele espera. Se pular uma frase, ele procura onde você está.\nPara voltar, toque em qualquer palavra ou arraste a pílula para baixo.\nAgora apague este exemplo e cole o seu roteiro.";
-const S={fs:30,lines:3,rl:'1',pw:90,pwl:50,gap:6,op:80,pos:'auto',side:'auto',face:'user',res:'1080',fps:'30',qual:'high',grid:false,cd:true,gram:false,heard:false};
+const S={fs:30,lines:3,rl:'1',pw:90,pwl:50,gap:6,op:80,pos:'auto',side:'auto',face:'user',res:'1080',sens:3,micf:false,fps:'30',qual:'high',grid:false,cd:true,gram:false,heard:false};
 try{Object.assign(S,JSON.parse(localStorage.getItem('pc2-set')||'{}'))}catch(e){}
 try{ta.value=localStorage.getItem('pc-txt')||SAMPLE}catch(e){ta.value=SAMPLE}
 const save=()=>{try{localStorage.setItem('pc2-set',JSON.stringify(S));localStorage.setItem('pc-txt',ta.value)}catch(e){}};
@@ -198,6 +198,8 @@ const SPEC=[
  ['grid','check','Grade de enquadramento'],
  ['cd','check','Contagem de 3 segundos antes de gravar'],
  ['h','Voz'],
+ ['sens','range','Sensibilidade para voz de longe',1,5,1,''],
+ ['micf','check','Filtros de ligação do celular (melhor só com o celular bem perto)',0,0,1],
  ['gram','check','Ouvir só as palavras do roteiro'],
  ['heard','check','Mostrar o que o app está ouvindo'],
  ['h','Diagnóstico'],
@@ -221,6 +223,8 @@ function renderSheet(){
       if(camKey&&stream)startStream();
       if(k==='gram')makeRec();
       if(k==='qual')recInfo();
+      if(k==='sens')setSens();
+      if(k==='micf'&&stream&&!recording)startStream();
     };
     if(t==='range'){
       const fi=el.querySelector('.fi'),th=el.querySelector('.th'),lab=$('#v-'+k);
@@ -366,10 +370,10 @@ function clearHeard(){finals=[];partial='';lastKey='';heard.textContent=''}
    quando o celular está ocupado com o vídeo. Ele já entrega o som em 16 kHz para o reconhecimento de voz. */
 let stream=null,audioCtx=null,proc=null,src=null,rec=null,listening=true,wake=null,recRate=16000,audTap=null;
 const TAP=`class Tap extends AudioWorkletProcessor{
-constructor(o){super();this.f=o.processorOptions.f;this.N=2400;this.a=new Float32Array(this.N);this.n=0;this.full=false;this.port.onmessage=e=>{this.full=e.data}}
+constructor(o){super();this.f=o.processorOptions.f;this.N=2400;this.a=new Float32Array(this.N);this.n=0;this.full=false;this.g=1;this.tg=o.processorOptions.tg||.08;this.port.onmessage=e=>{const d=e.data;if(typeof d==='object'&&d)this.tg=d.tg;else this.full=d}}
 process(ins){const c=ins[0]&&ins[0][0];if(!c)return true;for(let i=0;i<c.length;i++){this.a[this.n++]=c[i];if(this.n===this.N)this.flush()}return true}
 flush(){const f=this.f,a=this.a;let r;if(f>1){r=new Float32Array(this.N/f);for(let j=0,i=0;j<r.length;j++,i+=f){let s=0;for(let k=0;k<f;k++)s+=a[i+k];r[j]=s/f}}else r=a.slice();
-const m={r};if(this.full)m.a=a.slice();this.port.postMessage(m);this.n=0}}
+let q=0;for(let i=0;i<r.length;i++)q+=r[i]*r[i];q=Math.sqrt(q/r.length);if(q>.0015){const t=Math.min(40,Math.max(1,this.tg/q));this.g+=(t-this.g)*(t<this.g?.5:.15)}for(let i=0;i<r.length;i++){const v=r[i]*this.g;r[i]=v>1?1:v<-1?-1:v}const m={r,lv:q*this.g};if(this.full)m.a=a.slice();this.port.postMessage(m);this.n=0}}
 registerProcessor('tap',Tap);`;
 function micUI(){const b=$('#mic');b.className='ic '+(!rec?'wait':listening?'on':'');b.setAttribute('aria-label',listening?'Pausar a escuta':'Retomar a escuta')}
 function makeRec(){
@@ -387,7 +391,7 @@ async function setupAudio(){
   try{
     const u=URL.createObjectURL(new Blob([TAP],{type:'text/javascript'}));
     await audioCtx.audioWorklet.addModule(u);
-    proc=new AudioWorkletNode(audioCtx,'tap',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit',processorOptions:{f}});
+    proc=new AudioWorkletNode(audioCtx,'tap',{numberOfInputs:1,numberOfOutputs:1,channelCount:1,channelCountMode:'explicit',processorOptions:{f,tg:SENS[S.sens-1]}});
     proc.port.onmessage=e=>{const d=e.data;if(rec&&listening){try{rec.acceptWaveformFloat(d.r,recRate)}catch(err){}}if(d.a&&audTap)audTap(d.a)};
   }catch(err){
     recRate=sr;
@@ -397,12 +401,14 @@ async function setupAudio(){
   proc.connect(mute);
 }
 function tapFull(on){if(proc&&proc.port)proc.port.postMessage(on)}
+const SENS=[.03,.05,.08,.12,.18];
+function setSens(){if(proc&&proc.port)proc.port.postMessage({tg:SENS[S.sens-1]})}
 function dims(){const r=+S.res;return{w:Math.round(r*16/9),h:r}}
 async function startStream(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
   if(src){try{src.disconnect()}catch(e){}src=null}
   const d=dims(),fps=+S.fps;
-  const audio={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+  const f=!!S.micf,audio={echoCancellation:f,noiseSuppression:f,autoGainControl:f};
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:S.face},width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:fps}},audio})}
   catch(e){
     try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:S.face}},audio})}
@@ -671,7 +677,7 @@ function fsOn(loud){const de=document.documentElement,f=de.requestFullscreen||de
   if(!f){if(loud)show('Este navegador não deixa a página entrar em tela cheia. Instale o app pelo menu ⋮ > Instalar app para abrir sem a barra.');return}
   const fail=e=>{if(loud)show('O Chrome não deixou entrar em tela cheia ('+((e&&e.message)||'sem motivo')+'). Instale o app pelo menu ⋮ > Instalar app para abrir sem a barra.')};
   try{const p=f.call(de,{navigationUI:'hide'});if(p&&p.catch)p.catch(fail)}catch(e){fail(e)}}
-function fsUI(){const on=isFs();cam.classList.toggle('fsb',on&&!matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);$('#fsi').setAttribute('d',on?'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
+function fsUI(){const on=isFs(),inst=matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;$('#fsb').classList.toggle('hide',inst);cam.classList.toggle('fsb',on&&!matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);$('#fsi').setAttribute('d',on?'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
   $('#fsb').setAttribute('aria-label',on?'Mostrar a barra do navegador':'Esconder a barra do navegador');setTimeout(apply,150)}
 document.addEventListener('fullscreenchange',fsUI);document.addEventListener('webkitfullscreenchange',fsUI);
 $('#fsb').addEventListener('click',()=>{if(isFs()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else fsOn(true)});
