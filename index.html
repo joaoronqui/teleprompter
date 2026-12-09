@@ -105,6 +105,10 @@ button{cursor:pointer}
 #sheet .chk input{width:22px;height:22px;accent-color:var(--acc);flex:none}
 #resInfo{font-size:13px;color:#e8b13a;margin:4px 0 0}
 
+#ask{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px}
+#ask .box{width:min(420px,100%);background:#1d1d1d;border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px}
+#ask h3{margin:0;font-size:20px}
+#ask p{margin:0;color:var(--mut);font-size:15px}
 /* revisão */
 #rev{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.94);display:flex;flex-direction:column;gap:12px;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #rev h2{margin:0;font-size:22px}
@@ -163,6 +167,13 @@ button{cursor:pointer}
   <div class="row"><a id="dl" class="main" href="#" download>Salvar no celular</a><button id="share" type="button">Compartilhar</button></div>
   <div class="row"><button id="again" type="button">Gravar de novo</button><button id="discard" type="button">Descartar</button></div>
 </section>
+<div id="ask" class="hide" role="dialog" aria-modal="true" aria-labelledby="askT">
+  <div class="box">
+    <h3 id="askT">Descartar a gravação?</h3>
+    <p id="askP">Ela ainda não foi salva no celular e vai ser apagada.</p>
+    <div class="row"><button id="askNo" type="button">Não</button><button id="askYes" class="main" type="button">Sim, descartar</button></div>
+  </div>
+</div>
 
 <script src="vosk.js"></script>
 <script src="mp4-muxer.js"></script>
@@ -632,6 +643,7 @@ function review(blob,ext){
   $('#revInfo').textContent=lastStats+' · '+(blob.size/1048576).toFixed(1)+' MB · '+ext.toUpperCase();
   $('#play').src=url;$('#dl').href=url;$('#dl').download=name;
   $('#share').classList.toggle('hide',!(navigator.canShare&&navigator.canShare({files:[file]})));
+  saved=false;
   $('#rev').classList.remove('hide');
 }
 /* diagnóstico: mostra o que o Chrome deste celular oferece, para descobrir por que não grava em MP4 */
@@ -693,8 +705,20 @@ $('#rec').addEventListener('click',()=>{$('#sheet').classList.add('hide');record
 $('#mic').addEventListener('click',()=>{if(!rec)return;listening=!listening;if(!listening)partial='';micUI()});
 $('#home').addEventListener('click',()=>jump(0));
 $('#share').addEventListener('click',()=>{if(file&&navigator.share)navigator.share({files:[file]}).catch(()=>{})});
-$('#again').addEventListener('click',()=>{closeRev();jump(0)});
-$('#discard').addEventListener('click',()=>{closeRev();if(url){URL.revokeObjectURL(url);url=null}file=null;$('#play').removeAttribute('src');clearTakes()});
+let saved=false,askDo=null;
+function ask(t,p,yes,fn){$('#askT').textContent=t;$('#askP').textContent=p;$('#askYes').textContent=yes;askDo=fn;$('#ask').classList.remove('hide');$('#askNo').focus()}
+$('#askNo').addEventListener('click',()=>{$('#ask').classList.add('hide');askDo=null});
+$('#askYes').addEventListener('click',()=>{$('#ask').classList.add('hide');const f=askDo;askDo=null;if(f)f()});
+$('#dl').addEventListener('click',()=>{saved=true});
+$('#share').addEventListener('click',()=>{saved=true});
+$('#again').addEventListener('click',()=>{
+  const go=()=>{closeRev();jump(0)};
+  if(saved)go();else ask('Gravar de novo?','Esta gravação ainda não foi salva no celular e vai ser apagada quando você começar a próxima.','Sim, gravar de novo',go);
+});
+$('#discard').addEventListener('click',()=>{
+  const go=()=>{closeRev();if(url){URL.revokeObjectURL(url);url=null}file=null;$('#play').removeAttribute('src');clearTakes()};
+  ask('Descartar a gravação?',saved?'O arquivo que você salvou no celular continua lá. Só a cópia do app vai ser apagada.':'Ela ainda não foi salva no celular e vai ser apagada.','Sim, descartar',go);
+});
 clearTakes();
 addEventListener('keydown',e=>{if(cam.classList.contains('hide'))return;
   if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();jumpLine(1)}else if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();jumpLine(-1)}});
