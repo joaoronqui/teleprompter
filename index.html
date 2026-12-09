@@ -71,6 +71,7 @@ button{cursor:pointer}
 #rec.on span{width:28px;height:28px;border-radius:7px}
 #time{background:var(--acc);color:#fff;font-weight:700;font-size:14px;border-radius:7px;padding:1px 9px;font-variant-numeric:tabular-nums;visibility:hidden}
 #time.on{visibility:visible}
+#cam.fsb:not(.land) #ctl{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
 #cam.land #ctl{top:0;bottom:0;left:auto;right:0;width:auto;grid-template-columns:none;grid-template-rows:1fr auto 1fr;justify-items:center;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) 16px;background:linear-gradient(to left,rgba(0,0,0,.5),transparent)}
 #cam.land.camr #ctl{right:auto;left:0;padding-left:max(16px,env(safe-area-inset-left));padding-right:16px;background:linear-gradient(to right,rgba(0,0,0,.5),transparent)}
 #cam.land .side{flex-direction:column}
@@ -418,7 +419,7 @@ async function startStream(){
 }
 async function openCam(){
   save();
-  fsOn();
+  if(!matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches)fsOn();
   ed.classList.add('hide');cam.classList.remove('hide');
   renderSheet();build();apply();setPos(0);cur=target;clearHeard();micUI();
   const ac=setupAudio();
@@ -670,7 +671,7 @@ function fsOn(loud){const de=document.documentElement,f=de.requestFullscreen||de
   if(!f){if(loud)show('Este navegador não deixa a página entrar em tela cheia. Instale o app pelo menu ⋮ > Instalar app para abrir sem a barra.');return}
   const fail=e=>{if(loud)show('O Chrome não deixou entrar em tela cheia ('+((e&&e.message)||'sem motivo')+'). Instale o app pelo menu ⋮ > Instalar app para abrir sem a barra.')};
   try{const p=f.call(de,{navigationUI:'hide'});if(p&&p.catch)p.catch(fail)}catch(e){fail(e)}}
-function fsUI(){const on=isFs();$('#fsi').setAttribute('d',on?'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
+function fsUI(){const on=isFs();cam.classList.toggle('fsb',on&&!matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);$('#fsi').setAttribute('d',on?'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
   $('#fsb').setAttribute('aria-label',on?'Mostrar a barra do navegador':'Esconder a barra do navegador');setTimeout(apply,150)}
 document.addEventListener('fullscreenchange',fsUI);document.addEventListener('webkitfullscreenchange',fsUI);
 $('#fsb').addEventListener('click',()=>{if(isFs()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else fsOn(true)});
