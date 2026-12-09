@@ -666,11 +666,15 @@ pill.addEventListener('pointerup',e=>{
 $('#open').addEventListener('click',()=>{if(!ta.value.trim()){ta.focus();return}openCam()});
 $('#back').addEventListener('click',closeCam);
 function isFs(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
-function fsOn(){const de=document.documentElement,f=de.requestFullscreen||de.webkitRequestFullscreen;if(!f)return;try{const p=f.call(de,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+function fsOn(loud){const de=document.documentElement,f=de.requestFullscreen||de.webkitRequestFullscreen;
+  if(!f){if(loud)show('Este navegador não deixa a página entrar em tela cheia. Instale o app pelo menu ⋮ > Instalar app para abrir sem a barra.');return}
+  const fail=e=>{if(loud)show('O Chrome não deixou entrar em tela cheia ('+((e&&e.message)||'sem motivo')+'). Instale o app pelo menu ⋮ > Instalar app para abrir sem a barra.')};
+  try{const p=f.call(de,{navigationUI:'hide'});if(p&&p.catch)p.catch(fail)}catch(e){fail(e)}}
 function fsUI(){const on=isFs();$('#fsi').setAttribute('d',on?'M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
   $('#fsb').setAttribute('aria-label',on?'Mostrar a barra do navegador':'Esconder a barra do navegador');setTimeout(apply,150)}
 document.addEventListener('fullscreenchange',fsUI);document.addEventListener('webkitfullscreenchange',fsUI);
-$('#fsb').addEventListener('click',()=>{if(isFs()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else fsOn()});
+$('#fsb').addEventListener('click',()=>{if(isFs()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else fsOn(true)});
+$('#vid').addEventListener('click',()=>{if(!isFs()&&!matchMedia('(display-mode: fullscreen)').matches)fsOn(false)});
 $('#gear').addEventListener('click',()=>$('#sheet').classList.toggle('hide'));
 $('#shClose').addEventListener('click',()=>$('#sheet').classList.add('hide'));
 $('#rec').addEventListener('click',()=>{$('#sheet').classList.add('hide');recording?stopRec():startRec()});
