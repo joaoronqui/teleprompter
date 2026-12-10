@@ -72,6 +72,13 @@ button{cursor:pointer}
 #rec{width:76px;height:76px;border-radius:50%;border:4px solid #fff;background:transparent;display:grid;place-items:center;padding:0}
 #rec span{width:58px;height:58px;border-radius:50%;background:var(--acc);transition:all .2s}
 #rec.on span{width:28px;height:28px;border-radius:7px}
+#lens{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);display:flex;gap:6px;padding:4px;border-radius:22px;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#lens button{min-width:44px;height:38px;padding:0 10px;border-radius:19px;border:0;background:transparent;color:#fff;font-weight:700;font-size:14px;white-space:nowrap}
+#lens button.on{background:#fff;color:#000}
+#cam.land #lens{flex-direction:column;left:auto;bottom:auto;right:100%;top:50%;transform:translateY(-50%)}
+#cam.land.camr #lens{right:auto;left:100%}
+.ic{flex:none}
+@media (max-width:430px){#cam:not(.land) .ic{width:42px;height:42px}#cam:not(.land) .side{gap:6px}#cam:not(.land) #ctl{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}}
 #time{background:var(--acc);color:#fff;font-weight:700;font-size:14px;border-radius:7px;padding:1px 9px;font-variant-numeric:tabular-nums;visibility:hidden}
 #time.on{visibility:visible}
 #cam.fsb:not(.land) #ctl{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
@@ -152,7 +159,7 @@ button{cursor:pointer}
       <button id="gear" class="ic" type="button" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
       <button id="fsb" class="ic" type="button" aria-label="Esconder a barra do navegador"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path id="fsi" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     </div>
-    <div class="mid"><div id="time">00:00</div><button id="rec" type="button" aria-label="Gravar"><span></span></button></div>
+    <div class="mid"><div id="lens" class="hide" role="group" aria-label="Lentes da câmera traseira"></div><div id="time">00:00</div><button id="rec" type="button" aria-label="Gravar"><span></span></button></div>
     <div class="side r">
       <button id="mic" class="ic wait" type="button" aria-label="Pausar a escuta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button id="flip" class="ic" type="button" aria-label="Trocar entre câmera frontal e traseira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><path d="M9 12.5a3.2 3.2 0 0 1 5.6-1.6M15 9.5v1.6h-1.6M15 14a3.2 3.2 0 0 1-5.6 1.6M9 17v-1.6h1.6"/></svg></button>
@@ -217,18 +224,20 @@ const SPEC=[
  ['micf','check','Filtros de ligação do celular (melhor só com o celular bem perto)',0,0,1],
  ['gram','check','Ouvir só as palavras do roteiro'],
  ['heard','check','Mostrar o que o app está ouvindo'],
+ ['h','Lentes da câmera traseira'],
  ['h','Diagnóstico'],
 ];
 function renderSheet(){
   let h='';
   for(const [k,t,l,a,b,st,u] of SPEC){
-    if(k==='h'){h+='<h3>'+t+'</h3>'+(t==='Vídeo'?'<p id="resInfo"></p><p id="recInfo" style="font-size:13px;color:#9a958c;margin:2px 0 0"></p>':'')+(t==='Diagnóstico'?'<button id="diagB" type="button" style="min-height:44px;padding:0 16px;border-radius:12px;border:0;background:#2c2c2c;color:#fff;font-weight:700;margin:6px 0">Testar este celular</button><pre id="diagOut" style="white-space:pre-wrap;font-size:12px;color:#cfc9bf;margin:6px 0 0"></pre>':'');continue}
+    if(k==='h'){h+='<h3>'+t+'</h3>'+(t==='Vídeo'?'<p id="resInfo"></p><p id="recInfo" style="font-size:13px;color:#9a958c;margin:2px 0 0"></p>':'')+(t==='Lentes da câmera traseira'?'<div id="lensCfg"><p style="font-size:13px;color:#9a958c;margin:4px 0">Abra a câmera traseira para ver as lentes deste celular.</p></div>':'')+(t==='Diagnóstico'?'<button id="diagB" type="button" style="min-height:44px;padding:0 16px;border-radius:12px;border:0;background:#2c2c2c;color:#fff;font-weight:700;margin:6px 0">Testar este celular</button><pre id="diagOut" style="white-space:pre-wrap;font-size:12px;color:#cfc9bf;margin:6px 0 0"></pre>':'');continue}
     if(t==='range')h+='<div class="f"><span>'+l+' <b id="v-'+k+'"></b></span><div class="sl" id="s-'+k+'" role="slider" tabindex="0" aria-label="'+l+'" aria-valuemin="'+a+'" aria-valuemax="'+b+'"><div class="tr"><div class="fi"></div><div class="th"></div></div></div></div>';
     else if(t==='select')h+='<label class="f"><span>'+l+'</span><select id="s-'+k+'">'+a.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('')+'</select></label>';
     else h+='<label class="chk"><input id="s-'+k+'" type="checkbox"> '+l+'</label>';
   }
   $('#shBody').innerHTML=h;
   $('#diagB').addEventListener('click',diag);
+  if(stream)setTimeout(lensUI,0);
   for(const [k,t,l,a,b,st,u] of SPEC){
     if(k==='h')continue;const el=$('#s-'+k);
     const commit=val=>{
@@ -461,12 +470,17 @@ const SENS=[.03,.05,.08,.12,.18];
 function setSens(){if(proc&&proc.port)proc.port.postMessage({tg:SENS[S.sens-1]})}
 function dims(){const r=+S.res;return{w:Math.round(r*16/9),h:r}}
 async function startStream(){
-  if(stream)stream.getTracks().forEach(t=>t.stop());
+  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
   if(src){try{src.disconnect()}catch(e){}src=null}
   const d=dims(),fps=+S.fps;
   const f=!!S.micf,audio={echoCancellation:f,noiseSuppression:f,autoGainControl:f,channelCount:{ideal:2},sampleRate:{ideal:48000}};
   const gum=v=>navigator.mediaDevices.getUserMedia({video:v,audio});
-  try{stream=await gum({facingMode:{exact:S.face},width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:fps}})}
+  const size={width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:fps}};
+  if(S.face==='environment'&&!backs.length)await findBacks();
+  let lensId=null;
+  if(S.face==='environment'&&backs.length>1)lensId=(backs.find(b=>b.id===S.lens)||backs[0]).id;
+  if(lensId){try{stream=await gum({deviceId:{exact:lensId},...size})}catch(e){stream=null}}
+  if(!stream)try{stream=await gum({facingMode:{exact:S.face},...size})}
   catch(e0){try{stream=await gum({facingMode:{ideal:S.face},width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:fps}})}
   catch(e){
     try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:S.face}},audio})}
@@ -479,8 +493,37 @@ async function startStream(){
   if(info){info.textContent='Gravando em '+W+'×'+H+(st.frameRate?', '+Math.round(st.frameRate)+' fps':'')+
     (H&&H<d.h?'. O Chrome deste celular não liberou a resolução escolhida, então usa a maior disponível.':'')}
   if(audioCtx&&proc){src=audioCtx.createMediaStreamSource(stream);src.connect(proc)}
-  recInfo();
+  recInfo();lensUI();
 }
+/* lentes traseiras: o Chrome mostra cada câmera física como um dispositivo separado */
+let backs=[];
+async function findBacks(){
+  try{
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.label);
+    const num=l=>{const m=l.match(/(\d+)/);return m?+m[1]:99};
+    backs=ds.filter(d=>/back|rear|traseir|environment/i.test(d.label)).sort((a,b)=>num(a.label)-num(b.label)).map((d,i)=>({id:d.deviceId,label:d.label,n:i+1}));
+  }catch(e){backs=[]}
+}
+const lensName=b=>(S.lensNames&&S.lensNames[b.id])||('Lente '+b.n);
+function lensUI(){
+  const bar=$('#lens'),cfg=$('#lensCfg');
+  const show=S.face==='environment'&&backs.length>1&&stream;
+  bar.classList.toggle('hide',!show);
+  if(!show){if(cfg&&S.face==='environment'&&backs.length<=1)cfg.innerHTML='<p style="font-size:13px;color:#9a958c;margin:4px 0">O Chrome deste celular só mostra uma câmera traseira.</p>';return}
+  const cur=stream.getVideoTracks()[0].getSettings().deviceId;
+  bar.innerHTML=backs.map(b=>'<button type="button" data-id="'+esc(b.id)+'" class="'+(b.id===cur?'on':'')+'">'+esc(lensName(b))+'</button>').join('');
+  if(cfg){cfg.innerHTML='<p style="font-size:13px;color:#9a958c;margin:4px 0">Dê o nome que quiser a cada lente, por exemplo 0.5×, 1× e 3×. Toque na lente embaixo para ver qual é qual.</p>'+
+    backs.map(b=>'<label class="f"><span>'+esc(b.label)+(b.id===cur?' (em uso)':'')+'</span><input data-id="'+esc(b.id)+'" type="text" maxlength="12" value="'+esc(lensName(b))+'" style="min-height:44px;border-radius:10px;border:1px solid var(--line);background:#111;padding:0 10px;font-size:16px"></label>').join('');
+    for(const inp of cfg.querySelectorAll('input'))inp.addEventListener('input',()=>{S.lensNames=S.lensNames||{};S.lensNames[inp.dataset.id]=inp.value.trim()||undefined;save();
+      const btn=[...bar.querySelectorAll('button')].find(x=>x.dataset.id===inp.dataset.id);if(btn)btn.textContent=inp.value.trim()||('Lente '+backs.find(b=>b.id===inp.dataset.id).n)});}
+}
+$('#lens').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b||b.classList.contains('on'))return;
+  if(recording){show('Pare a gravação antes de trocar de lente.');return}
+  S.lens=b.dataset.id;save();
+  for(const x of $('#lens').querySelectorAll('button'))x.disabled=true;
+  await startStream();
+});
 async function openCam(){
   save();
   if(!matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches)fsOn();
@@ -755,7 +798,7 @@ $('#flip').addEventListener('click',async()=>{
   if(recording){show('Pare a gravação antes de trocar de câmera.');return}
   if(!stream)return;
   const b=$('#flip');b.disabled=true;
-  S.face=S.face==='user'?'environment':'user';save();
+  S.face=S.face==='user'?'environment':'user';save();if(S.face==='environment')await findBacks();
   const sel=$('#s-face');if(sel)sel.value=S.face;
   await startStream();
   b.disabled=false;
