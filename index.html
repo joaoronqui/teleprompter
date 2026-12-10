@@ -155,11 +155,11 @@ button{cursor:pointer}
     <div class="mid"><div id="time">00:00</div><button id="rec" type="button" aria-label="Gravar"><span></span></button></div>
     <div class="side r">
       <button id="mic" class="ic wait" type="button" aria-label="Pausar a escuta"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <button id="home" class="ic" type="button" aria-label="Voltar ao início do texto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v5h5"/></svg></button>
+      <button id="flip" class="ic" type="button" aria-label="Trocar entre câmera frontal e traseira"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h3l2-3h8l2 3h3v11H3z"/><path d="M9 12.5a3.2 3.2 0 0 1 5.6-1.6M15 9.5v1.6h-1.6M15 14a3.2 3.2 0 0 1-5.6 1.6M9 17v-1.6h1.6"/></svg></button>
     </div>
   </div>
   <div id="sheet" class="hide">
-    <div class="sh-top"><b>Ajustes</b><button id="shClose" type="button">Fechar</button></div>
+    <div class="sh-top"><b>Ajustes</b><span style="display:flex;gap:8px"><button id="home" type="button">Texto do início</button><button id="shClose" type="button">Fechar</button></span></div>
     <div id="shBody"></div>
   </div>
 </section>
@@ -465,11 +465,13 @@ async function startStream(){
   if(src){try{src.disconnect()}catch(e){}src=null}
   const d=dims(),fps=+S.fps;
   const f=!!S.micf,audio={echoCancellation:f,noiseSuppression:f,autoGainControl:f,channelCount:{ideal:2},sampleRate:{ideal:48000}};
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:S.face},width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:fps}},audio})}
+  const gum=v=>navigator.mediaDevices.getUserMedia({video:v,audio});
+  try{stream=await gum({facingMode:{exact:S.face},width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:fps}})}
+  catch(e0){try{stream=await gum({facingMode:{ideal:S.face},width:{ideal:d.w},height:{ideal:d.h},frameRate:{ideal:fps}})}
   catch(e){
     try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:S.face}},audio})}
     catch(e2){show('Não consegui abrir a câmera e o microfone. Libere o acesso nas permissões do Chrome e tente de novo.');return}
-  }
+  }}
   vid.srcObject=stream;apply();
   const vt=stream.getVideoTracks()[0],st=vt.getSettings?vt.getSettings():{};
   const W=Math.max(st.width||0,st.height||0),H=Math.min(st.width||0,st.height||0);
@@ -749,6 +751,16 @@ $('#shClose').addEventListener('click',()=>$('#sheet').classList.add('hide'));
 $('#rec').addEventListener('click',()=>{$('#sheet').classList.add('hide');recording?stopRec():startRec()});
 $('#mic').addEventListener('click',()=>{if(!rec)return;listening=!listening;if(!listening)partial='';micUI()});
 $('#home').addEventListener('click',()=>jump(0));
+$('#flip').addEventListener('click',async()=>{
+  if(recording){show('Pare a gravação antes de trocar de câmera.');return}
+  if(!stream)return;
+  const b=$('#flip');b.disabled=true;
+  S.face=S.face==='user'?'environment':'user';save();
+  const sel=$('#s-face');if(sel)sel.value=S.face;
+  await startStream();
+  b.disabled=false;
+  show(S.face==='user'?'Câmera frontal':'Câmera traseira');setTimeout(()=>msg.classList.add('hide'),1500);
+});
 $('#share').addEventListener('click',()=>{if(file&&navigator.share)navigator.share({files:[file]}).catch(()=>{})});
 let saved=false,askDo=null;
 function ask(t,p,yes,fn){$('#askT').textContent=t;$('#askP').textContent=p;$('#askYes').textContent=yes;askDo=fn;$('#ask').classList.remove('hide');$('#askNo').focus()}
