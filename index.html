@@ -144,7 +144,7 @@ button{cursor:pointer}
     <textarea id="txt" spellcheck="false" placeholder="Cole aqui o seu roteiro"></textarea>
   </div>
   <button id="open" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Abrir câmera</button>
-  <p class="note" style="opacity:.7">Versão 19</p>
+  <p class="note" style="opacity:.7">Versão 20</p>
   <p class="note">Tamanho da letra, posição da pílula, resolução e o resto ficam no botão de ajustes, dentro da câmera, para você ver o efeito na hora.</p>
 </main>
 
@@ -194,7 +194,7 @@ button{cursor:pointer}
 const $=s=>document.querySelector(s);
 const ta=$('#txt'),cam=$('#cam'),ed=$('#ed'),vid=$('#vid'),trk=$('#trk'),pill=$('#pill'),heard=$('#heard'),msg=$('#msg');
 const SAMPLE="Oi! Este é um texto de exemplo. Leia em voz alta olhando para a câmera, e o texto vai subindo conforme você fala.\nSe você parar para respirar, ele espera. Se pular uma frase, ele procura onde você está.\nPara voltar, toque em qualquer palavra ou arraste a pílula para baixo.\nAgora apague este exemplo e cole o seu roteiro.";
-const S={fs:30,lines:3,rl:'1',pw:90,pwl:50,gap:6,op:80,pos:'auto',side:'auto',face:'user',res:'1080',sens:3,micf:false,lang:'pt',fps:'30',qual:'high',grid:false,cd:true,gram:false,heard:false};
+const S={fs:30,lines:3,rl:'1',pw:90,pwl:50,gap:6,op:80,pos:'auto',side:'auto',face:'user',res:'2160',sens:3,micf:false,lang:'pt',fps:'30',qual:'high',grid:false,cd:true,gram:false,heard:false};
 try{Object.assign(S,JSON.parse(localStorage.getItem('pc2-set')||'{}'))}catch(e){}
 try{ta.value=localStorage.getItem('pc-txt')||SAMPLE}catch(e){ta.value=SAMPLE}
 const save=()=>{try{localStorage.setItem('pc2-set',JSON.stringify(S));localStorage.setItem('pc-txt',ta.value)}catch(e){}};
